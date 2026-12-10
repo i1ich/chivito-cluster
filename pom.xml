@@ -49,8 +49,8 @@
                 <port>8080</port>
               </ports>
               <jvmFlags>
-                <!-- Size the heap from the container memory limit, not the node's RAM -->
-                <jvmFlag>-XX:MaxRAMPercentage=75</jvmFlag>
+                <!-- Heap = 60% of the container memory limit; the rest is metaspace, threads and buffers -->
+                <jvmFlag>-XX:MaxRAMPercentage=60</jvmFlag>
               </jvmFlags>
             </container>
           </configuration>

@@ -20,3 +20,10 @@ management:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      probes:
+        # /actuator/health/liveness and /actuator/health/readiness.
+        # Liveness only checks the app itself, never the database: a slow
+        # database must not make Kubernetes restart every order-api pod.
+        enabled: true
