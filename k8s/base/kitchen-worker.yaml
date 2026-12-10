@@ -1,0 +1,75 @@
+# The cooks. No Service: workers pull from the Redis stream, nobody calls them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kitchen-worker
+  labels:
+    app.kubernetes.io/name: kitchen-worker
+    app.kubernetes.io/part-of: chivito
+spec:
+  replicas: 2   # the HPA takes over this number in Evening 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kitchen-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kitchen-worker
+        app.kubernetes.io/part-of: chivito
+    spec:
+      terminationGracePeriodSeconds: 30   # finish the chivito on the grill, then stop
+      containers:
+        - name: kitchen-worker
+          image: chivito/kitchen-worker:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres
+                  key: password
+            - name: REDIS_HOST
+              value: redis
+            # HOSTNAME (the pod name) is the cook's consumer name in the group
+          resources:
+            requests:
+              cpu: 250m
+              memory: 384Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+---
+# Voluntary disruptions (node drain, cluster upgrade) may take at most one
+# cook at a time. maxUnavailable, not minAvailable: with 1 replica,
+# minAvailable: 1 would block every drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kitchen-worker
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kitchen-worker

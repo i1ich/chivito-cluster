@@ -47,5 +47,6 @@ deploy: images load secrets ## Build, load and apply k8s/base
 	kubectl -n chivito rollout status deployment/redis --timeout=180s
 	@# The tag stays "dev", so a new image does not change the Deployment spec:
 	@# restart the apps so they pick up the freshly loaded image.
-	kubectl -n chivito rollout restart deployment/order-api
+	kubectl -n chivito rollout restart deployment/order-api deployment/kitchen-worker
 	kubectl -n chivito rollout status deployment/order-api --timeout=180s
+	kubectl -n chivito rollout status deployment/kitchen-worker --timeout=180s

@@ -1,6 +1,18 @@
 spring:
   application:
     name: kitchen-worker
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/${DB_NAME:chivito}
+    username: ${DB_USER:chivito}
+    password: ${DB_PASSWORD:chivito}
+    hikari:
+      maximum-pool-size: 2
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+kitchen:
+  redis-host: ${REDIS_HOST:localhost}
+  cook-name: ${HOSTNAME:cook-local}
 
 management:
   endpoints:

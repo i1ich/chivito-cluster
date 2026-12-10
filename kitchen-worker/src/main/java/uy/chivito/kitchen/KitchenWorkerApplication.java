@@ -2,9 +2,11 @@ package uy.chivito.kitchen;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
-/** The cook. Pulls orders from the Redis stream starting in Evening 2; for now it only reports health. */
+/** The kitchen: pulls order ids from the Redis stream and cooks them. */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class KitchenWorkerApplication {
     public static void main(String[] args) {
         SpringApplication.run(KitchenWorkerApplication.class, args);

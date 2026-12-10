@@ -7,4 +7,5 @@ resources:
   - menu-configmap.yaml
   - postgres.yaml
   - redis.yaml
+  - kitchen-worker.yaml
   - order-api.yaml
