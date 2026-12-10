@@ -9,7 +9,7 @@ APPS      := order-api kitchen-worker
 GATEWAY_API_VERSION   ?= v1.7.0
 TRAEFIK_CHART_VERSION ?= 43.1.0
 
-.PHONY: help build test images load cluster-up cluster-down deploy
+.PHONY: help build test images load cluster-up cluster-down secrets deploy
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -36,6 +36,12 @@ cluster-up: ## Create the kind cluster with Gateway API CRDs and Traefik
 cluster-down: ## Delete the kind cluster
 	kind delete cluster --name $(CLUSTER)
 
-deploy: images load ## Build, load and apply k8s/base
+secrets: ## Create the database password Secret once (never committed)
+	kubectl apply -f k8s/base/namespace.yaml
+	kubectl -n chivito get secret postgres >/dev/null 2>&1 || \
+	  kubectl -n chivito create secret generic postgres --from-literal=password="$$(openssl rand -hex 16)"
+
+deploy: images load secrets ## Build, load and apply k8s/base
 	kubectl apply -k k8s/base
+	kubectl -n chivito rollout status statefulset/postgres --timeout=180s
 	kubectl -n chivito rollout status deployment/order-api --timeout=180s

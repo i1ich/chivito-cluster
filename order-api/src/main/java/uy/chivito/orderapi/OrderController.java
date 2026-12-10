@@ -27,11 +27,11 @@ public class OrderController {
     public record NewOrder(@NotBlank String item, @Min(1) @Max(20) int quantity) {}
 
     private final TruckProperties truck;
-    private final OrderStore store;
+    private final OrderRepository orders;
 
-    public OrderController(TruckProperties truck, OrderStore store) {
+    public OrderController(TruckProperties truck, OrderRepository orders) {
         this.truck = truck;
-        this.store = store;
+        this.orders = orders;
     }
 
     @PostMapping
@@ -39,14 +39,14 @@ public class OrderController {
         var item = truck.find(request.item())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Not on the menu: " + request.item()));
-        var order = store.save(new Order(UUID.randomUUID(), item.id(), request.quantity(),
+        var order = orders.save(new Order(UUID.randomUUID(), item.id(), request.quantity(),
                 item.price().multiply(BigDecimal.valueOf(request.quantity())), truck.currency(),
-                Order.Status.RECEIVED, Instant.now()));
+                Order.Status.RECEIVED, Instant.now(), null, null));
         return ResponseEntity.created(URI.create("/orders/" + order.id())).body(order);
     }
 
     @GetMapping("/{id}")
     public Order get(@PathVariable UUID id) {
-        return store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return orders.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

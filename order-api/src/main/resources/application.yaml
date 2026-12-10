@@ -1,6 +1,12 @@
 spring:
   application:
     name: order-api
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/${DB_NAME:chivito}
+    username: ${DB_USER:chivito}
+    password: ${DB_PASSWORD:chivito}
+    hikari:
+      maximum-pool-size: 5
   config:
     # In Kubernetes the menu comes from the order-api-menu ConfigMap
     import: optional:file:/config/menu.yaml
