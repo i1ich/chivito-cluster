@@ -1,6 +1,10 @@
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: chivito
+networking:
+  # A fixed API port survives Docker Desktop restarts; a random one can be lost.
+  apiServerAddress: 127.0.0.1
+  apiServerPort: 6443
 nodes:
   - role: control-plane
     extraPortMappings:
