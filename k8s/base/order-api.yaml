@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-api
+  labels:
+    app.kubernetes.io/name: order-api
+    app.kubernetes.io/part-of: chivito
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: order-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: order-api
+        app.kubernetes.io/part-of: chivito
+    spec:
+      containers:
+        - name: order-api
+          image: chivito/order-api:dev
+          imagePullPolicy: IfNotPresent   # images come from `kind load`, not a registry
+          ports:
+            - name: http
+              containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-api
+  labels:
+    app.kubernetes.io/name: order-api
+spec:
+  selector:
+    app.kubernetes.io/name: order-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: order-api
+spec:
+  parentRefs:
+    - name: chivito
+      sectionName: web
+  hostnames:
+    - chivito.localhost
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /menu
+        - path:
+            type: PathPrefix
+            value: /orders
+      backendRefs:
+        - name: order-api
+          port: 80

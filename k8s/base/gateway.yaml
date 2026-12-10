@@ -1,0 +1,17 @@
+# The truck's window: one Gateway handled by Traefik (GatewayClass "traefik").
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: chivito
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: web
+      protocol: HTTP
+      # Traefik's "web" entry point port inside the pod, not the NodePort (30080)
+      # and not the laptop port (8080).
+      port: 8000
+      hostname: chivito.localhost
+      allowedRoutes:
+        namespaces:
+          from: Same
