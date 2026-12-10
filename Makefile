@@ -5,7 +5,11 @@ CLUSTER   ?= chivito
 IMAGE_TAG ?= dev
 APPS      := order-api kitchen-worker
 
-.PHONY: help build test images
+# Pinned versions, checked December 2026
+GATEWAY_API_VERSION   ?= v1.7.0
+TRAEFIK_CHART_VERSION ?= 43.1.0
+
+.PHONY: help build test images load cluster-up cluster-down
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -17,3 +21,17 @@ test: build
 
 images: ## Build both images into the local Docker daemon with Jib
 	mvn -B -DskipTests -Dimage.tag=$(IMAGE_TAG) package jib:dockerBuild
+
+load: ## Copy the images into the kind nodes
+	for app in $(APPS); do kind load docker-image chivito/$$app:$(IMAGE_TAG) --name $(CLUSTER); done
+
+cluster-up: ## Create the kind cluster with Gateway API CRDs and Traefik
+	kind get clusters | grep -qx $(CLUSTER) || kind create cluster --config kind-config.yaml
+	kubectl wait --for=condition=Ready nodes --all --timeout=180s
+	kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GATEWAY_API_VERSION)/standard-install.yaml
+	helm upgrade --install traefik oci://ghcr.io/traefik/helm/traefik --version $(TRAEFIK_CHART_VERSION) \
+	  --namespace traefik --create-namespace -f k8s/cluster/traefik-values.yaml --wait
+	kubectl get nodes
+
+cluster-down: ## Delete the kind cluster
+	kind delete cluster --name $(CLUSTER)

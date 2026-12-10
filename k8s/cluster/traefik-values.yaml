@@ -1,0 +1,26 @@
+# Traefik as the Gateway API implementation for the kind cluster.
+providers:
+  kubernetesGateway:
+    enabled: true
+  kubernetesIngress:
+    enabled: false   # Gateway API only; no Ingress objects in this project
+
+# The chart's GatewayClass "traefik" is kept; our own Gateway lives in k8s/base.
+gatewayClass:
+  enabled: true
+gateway:
+  enabled: false
+
+ports:
+  web:
+    # Traefik listens on 8000 inside the pod. A Gateway listener must use this
+    # port (8000), not the NodePort or the host port 8080.
+    port: 8000
+    nodePort: 30080
+  websecure:
+    expose:
+      default: false
+
+service:
+  spec:
+    type: NodePort
