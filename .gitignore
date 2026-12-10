@@ -1,0 +1,38 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.log
+hs_err_pid*
+.mvn/wrapper/maven-wrapper.jar
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Secrets: never committed (created by `make secrets`)
+.env
+.env.*
+*.secret.yaml
+secrets/
+kubeconfig*
+
+# Helm
+charts/*/charts/
+charts/*/Chart.lock
+*.tgz
+
+# k6 results
+load/results/
+*.k6.json
+
+# Claude Code local settings
+.claude/settings.local.json
