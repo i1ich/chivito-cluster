@@ -30,6 +30,10 @@ spec:
             - name: http
               containerPort: 8080
           env:
+            # Turns on the demo endpoints (/truck/*, /grill/fire). The HTTPRoute does
+            # not expose them; reach them with kubectl port-forward.
+            - name: SPRING_PROFILES_ACTIVE
+              value: demo
             - name: DB_HOST
               value: postgres
             - name: REDIS_HOST

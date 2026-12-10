@@ -47,7 +47,16 @@ _Autoscaling and Grafana screenshots go here after Evening 3._
 
 ## Break it yourself
 
-_Grill fire, closed truck, deleted database pod: coming in Evening 2._
+Run these from Git Bash (Windows) or any POSIX shell, with the truck deployed.
+
+| Break | Command | What you see |
+|---|---|---|
+| Grill fire (liveness) | `make grill-fire` | Liveness returns 503, after 3 failed probes the kubelet restarts the container. Same pod, `RESTARTS` goes up |
+| Closed truck (readiness) | `make close-truck` | The pod leaves the Service endpoints and gets no traffic, but is not restarted. Customers are served by the other pod |
+| Deleted database pod | `kubectl -n chivito delete pod postgres-0` | The StatefulSet brings back `postgres-0` with the same PersistentVolumeClaim; every order is still there |
+| Dead cook | `kubectl -n chivito delete pod <kitchen-worker pod>` during a rush | On SIGTERM the cook finishes its chivito first. After a hard crash, another cook takes the unacknowledged order over with `XAUTOCLAIM` after 30 s |
+
+The demo endpoints (`/grill/fire`, `/truck/close`, `/truck/open`) exist only in the Spring profile `demo` and are not routed through the Gateway; the scripts reach them with `kubectl port-forward`.
 
 ## What I learned
 

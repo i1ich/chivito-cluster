@@ -9,7 +9,7 @@ APPS      := order-api kitchen-worker
 GATEWAY_API_VERSION   ?= v1.7.0
 TRAEFIK_CHART_VERSION ?= 43.1.0
 
-.PHONY: help build test images load cluster-up cluster-down secrets deploy
+.PHONY: help build test images load cluster-up cluster-down secrets deploy grill-fire close-truck
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -50,3 +50,9 @@ deploy: images load secrets ## Build, load and apply k8s/base
 	kubectl -n chivito rollout restart deployment/order-api deployment/kitchen-worker
 	kubectl -n chivito rollout status deployment/order-api --timeout=180s
 	kubectl -n chivito rollout status deployment/kitchen-worker --timeout=180s
+
+grill-fire: ## Demo: break liveness on one cook and watch it restart
+	scripts/grill-fire.sh
+
+close-truck: ## Demo: fail readiness on one order-api pod, then recover
+	scripts/close-truck.sh
