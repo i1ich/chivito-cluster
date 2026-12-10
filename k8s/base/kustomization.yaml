@@ -4,4 +4,5 @@ namespace: chivito
 resources:
   - namespace.yaml
   - gateway.yaml
+  - menu-configmap.yaml
   - order-api.yaml

@@ -7,6 +7,11 @@ metadata:
     app.kubernetes.io/part-of: chivito
 spec:
   replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0   # never fewer ready pods than replicas during a rollout
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: order-api
@@ -16,6 +21,7 @@ spec:
         app.kubernetes.io/name: order-api
         app.kubernetes.io/part-of: chivito
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: order-api
           image: chivito/order-api:dev
@@ -51,6 +57,20 @@ spec:
               port: http
             periodSeconds: 10
             failureThreshold: 3
+          lifecycle:
+            # Wait 5 s before SIGTERM so Traefik and kube-proxy can drop this pod
+            # from their endpoint lists while it still serves requests.
+            preStop:
+              sleep:
+                seconds: 5
+          volumeMounts:
+            - name: menu
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: menu
+          configMap:
+            name: order-api-menu
 ---
 apiVersion: v1
 kind: Service

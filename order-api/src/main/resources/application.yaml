@@ -1,6 +1,15 @@
 spring:
   application:
     name: order-api
+  config:
+    # In Kubernetes the menu comes from the order-api-menu ConfigMap
+    import: optional:file:/config/menu.yaml
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  # Finish in-flight requests on SIGTERM instead of dropping them
+  shutdown: graceful
 
 truck:
   currency: UYU

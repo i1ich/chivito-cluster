@@ -1,0 +1,20 @@
+# The menu and prices. order-api reads this file at startup
+# (spring.config.import), so a price change needs a rollout.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-api-menu
+data:
+  menu.yaml: |
+    truck:
+      currency: UYU
+      menu:
+        - id: chivito-al-plato
+          name: Chivito al plato
+          price: 690
+        - id: chivito-canadiense
+          name: Chivito canadiense
+          price: 590
+        - id: chivito-vegano
+          name: Chivito vegano
+          price: 520
