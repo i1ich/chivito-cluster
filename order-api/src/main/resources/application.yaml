@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: order-api
+
+truck:
+  currency: UYU
+  menu:
+    - id: chivito-al-plato
+      name: Chivito al plato
+      price: 690
+    - id: chivito-canadiense
+      name: Chivito canadiense
+      price: 590
+    - id: chivito-vegano
+      name: Chivito vegano
+      price: 520
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
