@@ -7,6 +7,9 @@ spring:
     password: ${DB_PASSWORD:chivito}
     hikari:
       maximum-pool-size: 5
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
   config:
     # In Kubernetes the menu comes from the order-api-menu ConfigMap
     import: optional:file:/config/menu.yaml

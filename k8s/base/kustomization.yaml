@@ -6,4 +6,5 @@ resources:
   - gateway.yaml
   - menu-configmap.yaml
   - postgres.yaml
+  - redis.yaml
   - order-api.yaml

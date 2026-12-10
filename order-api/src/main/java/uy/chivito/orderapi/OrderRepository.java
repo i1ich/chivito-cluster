@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,8 +24,8 @@ public class OrderRepository {
 
     public Order save(Order order) {
         jdbc.sql("""
-                INSERT INTO orders (id, item, quantity, total, currency, status, created_at)
-                VALUES (:id, :item, :quantity, :total, :currency, :status, :createdAt)
+                INSERT INTO orders (id, item, quantity, total, currency, status, created_at, queued_at)
+                VALUES (:id, :item, :quantity, :total, :currency, :status, :createdAt, :createdAt)
                 """)
                 .param("id", order.id())
                 .param("item", order.item())
@@ -42,6 +43,30 @@ public class OrderRepository {
                 .param("id", id)
                 .query(OrderRepository::map)
                 .optional();
+    }
+
+    /**
+     * Marks up to {@code limit} orders that have been RECEIVED for longer than
+     * {@code seconds} as queued again, and returns their ids. SKIP LOCKED lets
+     * every order-api replica run this job without queueing an order twice.
+     */
+    public List<UUID> claimStuck(int seconds, int limit) {
+        return jdbc.sql("""
+                UPDATE orders SET queued_at = now()
+                WHERE id IN (
+                    SELECT id FROM orders
+                    WHERE status = 'RECEIVED'
+                      -- NULL: saved by an older order-api during a rolling update
+                      AND coalesce(queued_at, created_at) < now() - make_interval(secs => :seconds)
+                    ORDER BY coalesce(queued_at, created_at)
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING id
+                """)
+                .param("seconds", seconds)
+                .param("limit", limit)
+                .query(UUID.class)
+                .list();
     }
 
     static Order map(ResultSet rs, int row) throws SQLException {

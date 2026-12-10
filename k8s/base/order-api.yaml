@@ -32,6 +32,8 @@ spec:
           env:
             - name: DB_HOST
               value: postgres
+            - name: REDIS_HOST
+              value: redis
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:

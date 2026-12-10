@@ -44,4 +44,8 @@ secrets: ## Create the database password Secret once (never committed)
 deploy: images load secrets ## Build, load and apply k8s/base
 	kubectl apply -k k8s/base
 	kubectl -n chivito rollout status statefulset/postgres --timeout=180s
+	kubectl -n chivito rollout status deployment/redis --timeout=180s
+	@# The tag stays "dev", so a new image does not change the Deployment spec:
+	@# restart the apps so they pick up the freshly loaded image.
+	kubectl -n chivito rollout restart deployment/order-api
 	kubectl -n chivito rollout status deployment/order-api --timeout=180s
