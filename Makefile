@@ -10,8 +10,9 @@ GATEWAY_API_VERSION   ?= v1.7.0
 TRAEFIK_CHART_VERSION ?= 43.1.0
 METRICS_SERVER_CHART_VERSION ?= 3.14.0
 PROMETHEUS_STACK_CHART_VERSION ?= 96.2.1
+KEDA_CHART_VERSION ?= 2.21.1
 
-.PHONY: help build test images load cluster-up cluster-down metrics-server monitoring dashboard rush secrets deploy grill-fire close-truck
+.PHONY: help build test images load cluster-up cluster-down metrics-server monitoring dashboard rush keda-on keda-off secrets deploy grill-fire close-truck
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -54,6 +55,16 @@ dashboard: ## (Re)load dashboards/friday-night.json into Grafana
 
 rush: ## Run the Friday rush: 500 orders per minute for 5 minutes (needs k6)
 	k6 run load/friday-rush.js
+
+keda-on: ## Scale the cooks on queue lag with KEDA (removes the CPU HPA first)
+	helm upgrade --install keda keda --repo https://kedacore.github.io/charts --version $(KEDA_CHART_VERSION) \
+	  --namespace keda --create-namespace -f k8s/cluster/keda-values.yaml --wait --timeout 5m
+	kubectl -n chivito delete hpa kitchen-worker --ignore-not-found
+	kubectl apply -f k8s/keda/scaledobject.yaml
+
+keda-off: ## Back to the CPU HPA (removes the KEDA ScaledObject first)
+	kubectl delete -f k8s/keda/scaledobject.yaml --ignore-not-found
+	kubectl apply -f k8s/base/kitchen-worker-hpa.yaml -n chivito
 
 cluster-down: ## Delete the kind cluster
 	kind delete cluster --name $(CLUSTER)

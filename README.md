@@ -62,6 +62,22 @@ The truck answers on `http://chivito.localhost:8080`. Grafana's password: `kubec
 - The dashboard is `dashboards/friday-night.json`; `make dashboard` reloads it into Grafana.
 - The repo also has a `cierre-de-caja` CronJob (04:00 Montevideo). Run it by hand: `kubectl -n chivito create job --from=cronjob/cierre-de-caja test-1`, then `kubectl -n chivito logs job/test-1`.
 
+### CPU or queue? The same rush, two autoscalers
+
+`make keda-on` removes the CPU HPA and lets KEDA scale `kitchen-worker` on the **lag** of the Redis consumer group (`lagCount: 5`, so cooks = ceil(lag / 5), 1 to 8). `make keda-off` goes back. After `make deploy`, run `make keda-on` again: `k8s/base` re-creates the CPU HPA, and two autoscalers must never share a Deployment.
+
+| | CPU HPA | KEDA on queue lag |
+|---|---|---|
+| Looks at | how hot the cooks are (60% of 250m) | how many orders wait |
+| Reaction | climbs to 8 cooks and stays there for the whole rush | hires cooks when a backlog appears, sends them home when lag hits 0 |
+| Shape | one plateau, one clean descent | sawtooth: 1, 5, 1, 8, 1, 8, 1 |
+| `POST /orders` p95 | 1.0-1.3 s (8 cooks fight `order-api` for CPU) | 0.41 s |
+| Failed requests | 0 | 4 of 2501 (0.15%) |
+
+![Grafana: KEDA scaling kitchen-worker on queue lag, a sawtooth between 1 and 8 pods](docs/friday-night-keda.jpg)
+
+Lag is a lagging signal: a cook that keeps up leaves no queue, so KEDA fires it, the queue builds again, and it hires it back. CPU is steadier but keeps cooks that the queue no longer needs. Scaling on lag fits spiky queues; for a steady rush a lag target plus a longer scale-down window (or `pendingEntriesCount`) would flatten the sawtooth.
+
 ## Break it yourself
 
 Run these from Git Bash (Windows) or any POSIX shell, with the truck deployed.

@@ -1,0 +1,10 @@
+# KEDA trimmed for a laptop: one replica of each component, small requests.
+operator:
+  replicaCount: 1
+resources:
+  operator:
+    requests: { cpu: 50m, memory: 100Mi }
+  metricServer:
+    requests: { cpu: 50m, memory: 100Mi }
+  webhooks:
+    requests: { cpu: 20m, memory: 50Mi }

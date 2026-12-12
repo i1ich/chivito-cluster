@@ -218,7 +218,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"chivito\",horizontalpodautoscaler=\"kitchen-worker\"}",
+          "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"chivito\",horizontalpodautoscaler=~\"(keda-hpa-)?kitchen-worker\"}",
           "legendFormat": "HPA wants"
         }
       ]

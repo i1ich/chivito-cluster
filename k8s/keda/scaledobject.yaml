@@ -1,0 +1,29 @@
+# Hire cooks by the size of the queue, not by how hot the grill is.
+# KEDA creates and drives an HPA for us, so the CPU HPA (kitchen-worker-hpa.yaml)
+# must be gone first: two autoscalers on one Deployment would fight.
+#
+# lagCount is LAG (orders in the stream no cook has picked up yet), not stream
+# length: acknowledged messages stay in the stream, so its length only grows.
+# Desired cooks = ceil(lag / lagCount), clamped to 1..8.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: kitchen-worker
+  namespace: chivito
+spec:
+  scaleTargetRef:
+    name: kitchen-worker
+  minReplicaCount: 1
+  maxReplicaCount: 8
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 60   # same calm period as the CPU HPA
+  triggers:
+    - type: redis-streams
+      metadata:
+        address: redis.chivito.svc.cluster.local:6379
+        stream: orders
+        consumerGroup: kitchen
+        lagCount: "5"
