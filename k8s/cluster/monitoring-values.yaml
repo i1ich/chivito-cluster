@@ -16,7 +16,13 @@ alertmanager:
   enabled: false
 
 grafana:
-  # Login: user admin, password in the Secret monitoring-grafana (see README).
+  # Local demo only: anyone who reaches the port-forward may look at the dashboards
+  # (read-only). Never do this on a real cluster. Admin login stays in the
+  # Secret monitoring-grafana.
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
   sidecar:
     dashboards:
       enabled: true
