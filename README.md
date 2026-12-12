@@ -39,7 +39,7 @@ flowchart LR
 
 ## Run it
 
-Requires Docker, kind, kubectl, helm, JDK 21 and k6 (see [PLAN.md §5](PLAN.md#5-prerequisites-windows-laptop)). Run from Git Bash (Windows) or any POSIX shell.
+Requires Docker, kind, kubectl, helm, JDK 21 and k6 (see [PLAN.md section 5](PLAN.md#5-prerequisites-windows-laptop)). Run from Git Bash (Windows) or any POSIX shell.
 
 ```bash
 make cluster-up   # kind, Gateway API, Traefik, metrics-server
