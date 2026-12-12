@@ -1,0 +1,64 @@
+# Count the cash every night: a report of the last 24 hours, printed to the log.
+# A plain SQL script in the same postgres image the database uses.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cierre-de-caja
+  labels:
+    app.kubernetes.io/name: cierre-de-caja
+    app.kubernetes.io/part-of: chivito
+spec:
+  schedule: "0 4 * * *"            # 04:00, after the last Friday customer
+  timeZone: America/Montevideo
+  concurrencyPolicy: Forbid        # never two reports at once
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cierre-de-caja
+            app.kubernetes.io/part-of: chivito
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: report
+              image: postgres:17.12-alpine
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: PGHOST
+                  value: postgres
+                - name: PGDATABASE
+                  value: chivito
+                - name: PGUSER
+                  value: chivito
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres
+                      key: password
+              command:
+                - psql
+                - -v
+                - ON_ERROR_STOP=1
+                - -c
+                - |
+                  SELECT now() AT TIME ZONE 'America/Montevideo' AS "cierre de caja (Montevideo)";
+                  SELECT coalesce(sum(quantity), 0)                    AS chivitos_sold,
+                         coalesce(sum(total), 0)                       AS revenue_uyu,
+                         count(*)                                      AS orders,
+                         count(*) FILTER (WHERE status <> 'READY')     AS not_ready_yet
+                  FROM orders WHERE created_at > now() - interval '24 hours';
+                  SELECT id, item, ready_at - created_at AS slowest_order
+                  FROM orders
+                  WHERE created_at > now() - interval '24 hours' AND ready_at IS NOT NULL
+                  ORDER BY ready_at - created_at DESC LIMIT 1;
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi

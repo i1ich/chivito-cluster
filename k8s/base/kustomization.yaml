@@ -9,4 +9,5 @@ resources:
   - redis.yaml
   - kitchen-worker.yaml
   - kitchen-worker-hpa.yaml
+  - cierre-de-caja.yaml
   - order-api.yaml
