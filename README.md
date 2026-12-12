@@ -39,7 +39,17 @@ flowchart LR
 
 ## Run it
 
-_Coming in Evening 1._ Requires Docker, kind, kubectl, helm and JDK 21 (see [PLAN.md §5](PLAN.md#5-prerequisites-windows-laptop)).
+Requires Docker, kind, kubectl, helm, JDK 21 and k6 (see [PLAN.md §5](PLAN.md#5-prerequisites-windows-laptop)). Run from Git Bash (Windows) or any POSIX shell.
+
+```bash
+make cluster-up   # kind, Gateway API, Traefik, metrics-server
+make deploy       # build images with Jib, load them into kind, apply k8s/base
+make monitoring   # Prometheus, Grafana and the Friday-night dashboard
+make rush         # k6: 500 orders per minute for 5 minutes
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80   # http://localhost:3000, user admin
+```
+
+The truck answers on `http://chivito.localhost:8080`. Grafana's password: `kubectl -n monitoring get secret monitoring-grafana -o jsonpath="{.data.admin-password}" | base64 -d`. Watch the cooks hired and sent home with `kubectl -n chivito get hpa -w`.
 
 ## Friday rush
 

@@ -9,8 +9,9 @@ APPS      := order-api kitchen-worker
 GATEWAY_API_VERSION   ?= v1.7.0
 TRAEFIK_CHART_VERSION ?= 43.1.0
 METRICS_SERVER_CHART_VERSION ?= 3.14.0
+PROMETHEUS_STACK_CHART_VERSION ?= 96.2.1
 
-.PHONY: help build test images load cluster-up cluster-down metrics-server secrets deploy grill-fire close-truck
+.PHONY: help build test images load cluster-up cluster-down metrics-server monitoring dashboard rush secrets deploy grill-fire close-truck
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -39,6 +40,20 @@ metrics-server: ## Install metrics-server (needed by the HPA; kind needs --kubel
 	helm upgrade --install metrics-server metrics-server --repo https://kubernetes-sigs.github.io/metrics-server/ \
 	  --version $(METRICS_SERVER_CHART_VERSION) --namespace kube-system \
 	  -f k8s/cluster/metrics-server-values.yaml --wait
+
+monitoring: ## Install Prometheus + Grafana, the monitors and the dashboard
+	helm upgrade --install monitoring kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts \
+	  --version $(PROMETHEUS_STACK_CHART_VERSION) --namespace monitoring --create-namespace \
+	  -f k8s/cluster/monitoring-values.yaml --wait --timeout 10m
+	kubectl apply -k k8s/monitoring
+	$(MAKE) dashboard
+
+dashboard: ## (Re)load dashboards/friday-night.json into Grafana
+	kubectl -n monitoring create configmap friday-night-dashboard --from-file=dashboards/friday-night.json \
+	  --dry-run=client -o yaml | kubectl label --local -f - grafana_dashboard=1 -o yaml | kubectl apply -f -
+
+rush: ## Run the Friday rush: 500 orders per minute for 5 minutes (needs k6)
+	k6 run load/friday-rush.js
 
 cluster-down: ## Delete the kind cluster
 	kind delete cluster --name $(CLUSTER)

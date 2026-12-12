@@ -14,6 +14,8 @@ import io.lettuce.core.XGroupCreateArgs;
 import io.lettuce.core.XReadArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,13 +34,19 @@ class Cook implements SmartLifecycle {
 
     private final KitchenProperties props;
     private final OrderBook orders;
+    private final Timer cookingTime;
     private volatile boolean running;
     private Thread thread;
     private RedisClient client;
 
-    Cook(KitchenProperties props, OrderBook orders) {
+    Cook(KitchenProperties props, OrderBook orders, MeterRegistry meters) {
         this.props = props;
         this.orders = orders;
+        // Count = chivitos cooked; the histogram buckets give p95 cooking time in Grafana.
+        this.cookingTime = Timer.builder("chivito.cooking")
+                .description("Time from COOKING to READY for one chivito")
+                .publishPercentileHistogram()
+                .register(meters);
     }
 
     @Override
@@ -117,8 +125,10 @@ class Cook implements SmartLifecycle {
     private void handle(RedisCommands<String, String> redis, StreamMessage<String, String> message) {
         var id = UUID.fromString(message.getBody().get("orderId"));
         if (orders.startCooking(id, props.cookName())) {
-            Grill.cook(props.cookCpu());
-            orders.markReady(id);
+            cookingTime.record(() -> {
+                Grill.cook(props.cookCpu());
+                orders.markReady(id);
+            });
         }
         // Acknowledge only now: a cook that dies before this line leaves the
         // message pending, and another cook claims it.

@@ -1,0 +1,38 @@
+# kube-prometheus-stack trimmed for a laptop kind cluster.
+
+# Pick up ServiceMonitors/PodMonitors from every namespace, not only those
+# labelled with the Helm release name. Without this, our monitors are ignored.
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    retention: 6h
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+
+alertmanager:
+  enabled: false
+
+grafana:
+  # Login: user admin, password in the Secret monitoring-grafana (see README).
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL   # finds the Friday-night dashboard in the chivito namespace
+  resources:
+    requests:
+      cpu: 50m
+      memory: 150Mi
+
+# kind hides these control-plane endpoints; scraping them only makes red targets.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false

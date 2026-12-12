@@ -1,0 +1,46 @@
+# Tell Prometheus what to scrape. Needs the monitoring stack's CRDs
+# (make monitoring), so it lives outside k8s/base.
+#
+# order-api has a Service, so a ServiceMonitor.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: order-api
+  namespace: chivito
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: order-api
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 15s
+---
+# The cooks have no Service (nobody calls them), so a PodMonitor scrapes the pods.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: kitchen-worker
+  namespace: chivito
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kitchen-worker
+  podMetricsEndpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 15s
+---
+# Redis exporter sidecar: queue lag.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: redis
+  namespace: chivito
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  endpoints:
+    - port: metrics
+      interval: 15s
