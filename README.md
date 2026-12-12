@@ -53,7 +53,14 @@ The truck answers on `http://chivito.localhost:8080`. Grafana's password: `kubec
 
 ## Friday rush
 
-_Autoscaling and Grafana screenshots go here after Evening 3._
+`make rush` sends 500 orders per minute for 5 minutes (k6 `constant-arrival-rate`). The HPA (CPU target 60% of the 250m request, 1 to 8 pods, scale-down window 60 s) hires cooks as the grill heats up and sends them home after the rush:
+
+![Grafana: Friday night at the truck, HPA scaling kitchen-worker from 1 to 8 pods and back](docs/friday-night-hpa.jpg)
+
+- The queue lag spikes to about 175 orders while the first cook is alone, then the new pods drain it.
+- Every order was accepted (0 failed requests). The k6 threshold `p(95)<500ms` on `POST /orders` does **not** hold: p95 was 1.0-1.3 s, because 8 busy cooks and 2 `order-api` pods share one laptop's CPUs.
+- The dashboard is `dashboards/friday-night.json`; `make dashboard` reloads it into Grafana.
+- The repo also has a `cierre-de-caja` CronJob (04:00 Montevideo). Run it by hand: `kubectl -n chivito create job --from=cronjob/cierre-de-caja test-1`, then `kubectl -n chivito logs job/test-1`.
 
 ## Break it yourself
 
