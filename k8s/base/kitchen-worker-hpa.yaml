@@ -1,0 +1,27 @@
+# Hire more cooks when the grill gets hot: 1 to 8 pods, aiming at 60% of the
+# CPU each pod requested (250m, so about 150m).
+# Scale down waits 60 s of calm before firing anybody.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: kitchen-worker
+  labels:
+    app.kubernetes.io/name: kitchen-worker
+    app.kubernetes.io/part-of: chivito
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: kitchen-worker
+  minReplicas: 1
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60

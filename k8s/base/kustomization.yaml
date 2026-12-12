@@ -8,4 +8,5 @@ resources:
   - postgres.yaml
   - redis.yaml
   - kitchen-worker.yaml
+  - kitchen-worker-hpa.yaml
   - order-api.yaml

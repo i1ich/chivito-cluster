@@ -1,0 +1,5 @@
+# metrics-server feeds `kubectl top` and the HPA with CPU numbers.
+# kind's kubelets use self-signed certificates, so metrics-server must skip
+# verifying them. Fine for a local cluster, never for a real one.
+args:
+  - --kubelet-insecure-tls

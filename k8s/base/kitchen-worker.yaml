@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: kitchen-worker
     app.kubernetes.io/part-of: chivito
 spec:
-  replicas: 2   # the HPA takes over this number in Evening 3
+  replicas: 1   # starting value only; the HPA (kitchen-worker-hpa.yaml) owns the count
   selector:
     matchLabels:
       app.kubernetes.io/name: kitchen-worker

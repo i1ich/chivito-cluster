@@ -8,8 +8,9 @@ APPS      := order-api kitchen-worker
 # Pinned versions, checked December 2026
 GATEWAY_API_VERSION   ?= v1.7.0
 TRAEFIK_CHART_VERSION ?= 43.1.0
+METRICS_SERVER_CHART_VERSION ?= 3.14.0
 
-.PHONY: help build test images load cluster-up cluster-down secrets deploy grill-fire close-truck
+.PHONY: help build test images load cluster-up cluster-down metrics-server secrets deploy grill-fire close-truck
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -31,7 +32,13 @@ cluster-up: ## Create the kind cluster with Gateway API CRDs and Traefik
 	kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GATEWAY_API_VERSION)/standard-install.yaml
 	helm upgrade --install traefik oci://ghcr.io/traefik/helm/traefik --version $(TRAEFIK_CHART_VERSION) \
 	  --namespace traefik --create-namespace -f k8s/cluster/traefik-values.yaml --wait
+	$(MAKE) metrics-server
 	kubectl get nodes
+
+metrics-server: ## Install metrics-server (needed by the HPA; kind needs --kubelet-insecure-tls)
+	helm upgrade --install metrics-server metrics-server --repo https://kubernetes-sigs.github.io/metrics-server/ \
+	  --version $(METRICS_SERVER_CHART_VERSION) --namespace kube-system \
+	  -f k8s/cluster/metrics-server-values.yaml --wait
 
 cluster-down: ## Delete the kind cluster
 	kind delete cluster --name $(CLUSTER)
