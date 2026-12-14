@@ -4,6 +4,8 @@ SHELL := /bin/sh
 CLUSTER   ?= chivito
 IMAGE_TAG ?= dev
 APPS      := order-api kitchen-worker
+AUTOSCALING ?= hpa
+HELM_APP  = helm upgrade --install chivito charts/chivito -n chivito -f charts/chivito/values-local.yaml
 
 # Pinned versions, checked December 2026
 GATEWAY_API_VERSION   ?= v1.7.0
@@ -12,7 +14,7 @@ METRICS_SERVER_CHART_VERSION ?= 3.14.0
 PROMETHEUS_STACK_CHART_VERSION ?= 96.2.1
 KEDA_CHART_VERSION ?= 2.21.1
 
-.PHONY: help build test images load cluster-up cluster-down metrics-server monitoring dashboard rush keda-on keda-off secrets deploy grill-fire close-truck
+.PHONY: help build test images load cluster-up cluster-down lint metrics-server monitoring dashboard rush keda-on keda-off secrets deploy grill-fire close-truck
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -21,6 +23,10 @@ build: ## Compile and run the tests
 	mvn -B verify
 
 test: build
+
+lint: ## Lint the Helm chart in both autoscaling modes
+	helm lint --strict charts/chivito
+	helm lint --strict charts/chivito --set autoscaling.mode=keda
 
 images: ## Build both images into the local Docker daemon with Jib
 	mvn -B -DskipTests -Dimage.tag=$(IMAGE_TAG) package jib:dockerBuild
@@ -60,22 +66,22 @@ keda-on: ## Scale the cooks on queue lag with KEDA (removes the CPU HPA first)
 	helm upgrade --install keda keda --repo https://kedacore.github.io/charts --version $(KEDA_CHART_VERSION) \
 	  --namespace keda --create-namespace -f k8s/cluster/keda-values.yaml --wait --timeout 5m
 	kubectl -n chivito delete hpa kitchen-worker --ignore-not-found
-	kubectl apply -f k8s/keda/scaledobject.yaml
+	$(HELM_APP) --set autoscaling.mode=keda
 
 keda-off: ## Back to the CPU HPA (removes the KEDA ScaledObject first)
-	kubectl delete -f k8s/keda/scaledobject.yaml --ignore-not-found
-	kubectl apply -f k8s/base/kitchen-worker-hpa.yaml -n chivito
+	kubectl -n chivito delete scaledobject kitchen-worker --ignore-not-found
+	$(HELM_APP) --set autoscaling.mode=hpa
 
 cluster-down: ## Delete the kind cluster
 	kind delete cluster --name $(CLUSTER)
 
 secrets: ## Create the database password Secret once (never committed)
-	kubectl apply -f k8s/base/namespace.yaml
+	kubectl create namespace chivito --dry-run=client -o yaml | kubectl apply -f -
 	kubectl -n chivito get secret postgres >/dev/null 2>&1 || \
 	  kubectl -n chivito create secret generic postgres --from-literal=password="$$(openssl rand -hex 16)"
 
-deploy: images load secrets ## Build, load and apply k8s/base
-	kubectl apply -k k8s/base
+deploy: images load secrets ## Build, load and install the Helm chart
+	$(HELM_APP) --set autoscaling.mode=$(AUTOSCALING)
 	kubectl -n chivito rollout status statefulset/postgres --timeout=180s
 	kubectl -n chivito rollout status deployment/redis --timeout=180s
 	@# The tag stays "dev", so a new image does not change the Deployment spec:

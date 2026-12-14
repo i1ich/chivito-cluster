@@ -1,0 +1,11 @@
+# The menu and prices. order-api reads this file at startup
+# (spring.config.import), so a price change needs a rollout: the checksum
+# annotation on the Deployment triggers it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-api-menu
+data:
+  menu.yaml: |
+    truck:
+      {{- toYaml .Values.truck | nindent 6 }}

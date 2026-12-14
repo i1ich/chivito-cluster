@@ -7,7 +7,8 @@ metadata:
     app.kubernetes.io/name: kitchen-worker
     app.kubernetes.io/part-of: chivito
 spec:
-  replicas: 1   # starting value only; the HPA (kitchen-worker-hpa.yaml) owns the count
+  # No replicas field: the autoscaler (autoscaling.yaml) owns the count, and
+  # Argo CD would otherwise keep resetting it.
   selector:
     matchLabels:
       app.kubernetes.io/name: kitchen-worker
@@ -20,7 +21,7 @@ spec:
       terminationGracePeriodSeconds: 30   # finish the chivito on the grill, then stop
       containers:
         - name: kitchen-worker
-          image: chivito/kitchen-worker:dev
+          image: "{{ .Values.image.prefix }}/kitchen-worker:{{ .Values.image.tag }}"
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

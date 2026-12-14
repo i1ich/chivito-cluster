@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: order-api
     app.kubernetes.io/part-of: chivito
 spec:
-  replicas: 2
+  replicas: {{ .Values.orderApi.replicas }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -20,12 +20,15 @@ spec:
       labels:
         app.kubernetes.io/name: order-api
         app.kubernetes.io/part-of: chivito
+      annotations:
+        # A new menu changes this hash, which changes the pod template: rollout.
+        checksum/menu: {{ include (print $.Template.BasePath "/menu-configmap.yaml") . | sha256sum }}
     spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: order-api
-          image: chivito/order-api:dev
-          imagePullPolicy: IfNotPresent   # images come from `kind load`, not a registry
+          image: "{{ .Values.image.prefix }}/order-api:{{ .Values.image.tag }}"
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
@@ -109,7 +112,7 @@ spec:
     - name: chivito
       sectionName: web
   hostnames:
-    - chivito.localhost
+    - {{ .Values.hostname }}
   rules:
     - matches:
         - path:

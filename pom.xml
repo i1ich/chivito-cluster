@@ -25,8 +25,10 @@
   <properties>
     <java.version>21</java.version>
     <jib-maven-plugin.version>3.5.3</jib-maven-plugin.version>
-    <!-- Image tag; CI overrides it with the commit SHA in Evening 4 -->
+    <!-- Image tag; CI overrides it with the commit SHA -->
     <image.tag>dev</image.tag>
+    <!-- Registry and repository prefix; CI sets ghcr.io/<owner>/chivito-cluster -->
+    <image.prefix>chivito</image.prefix>
   </properties>
 
   <build>
@@ -41,7 +43,7 @@
               <image>eclipse-temurin:21-jre</image>
             </from>
             <to>
-              <image>chivito/${project.artifactId}:${image.tag}</image>
+              <image>${image.prefix}/${project.artifactId}:${image.tag}</image>
             </to>
             <container>
               <user>1000:1000</user>

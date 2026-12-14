@@ -1,0 +1,55 @@
+# Who hires the cooks. Exactly one autoscaler may own the Deployment.
+{{- if eq .Values.autoscaling.mode "hpa" }}
+# Hire more cooks when the grill gets hot.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: kitchen-worker
+  labels:
+    app.kubernetes.io/name: kitchen-worker
+    app.kubernetes.io/part-of: chivito
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: kitchen-worker
+  minReplicas: {{ .Values.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.cpuUtilization }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: {{ .Values.autoscaling.scaleDownSeconds }}
+{{- else if eq .Values.autoscaling.mode "keda" }}
+# Hire cooks by the size of the queue. lagCount is LAG (orders no cook has
+# picked up yet), not stream length: acknowledged messages stay in the stream.
+# Desired cooks = ceil(lag / lagCount).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: kitchen-worker
+spec:
+  scaleTargetRef:
+    name: kitchen-worker
+  minReplicaCount: {{ .Values.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.autoscaling.maxReplicas }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: {{ .Values.autoscaling.scaleDownSeconds }}
+  triggers:
+    - type: redis-streams
+      metadata:
+        address: redis.{{ .Release.Namespace }}.svc.cluster.local:6379
+        stream: orders
+        consumerGroup: kitchen
+        lagCount: {{ .Values.autoscaling.lagCount | quote }}
+{{- else }}
+{{- fail (printf "autoscaling.mode must be hpa or keda, got %q" .Values.autoscaling.mode) }}
+{{- end }}

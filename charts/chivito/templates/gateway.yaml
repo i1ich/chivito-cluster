@@ -11,7 +11,7 @@ spec:
       # Traefik's "web" entry point port inside the pod, not the NodePort (30080)
       # and not the laptop port (8080).
       port: 8000
-      hostname: chivito.localhost
+      hostname: {{ .Values.hostname }}
       allowedRoutes:
         namespaces:
           from: Same

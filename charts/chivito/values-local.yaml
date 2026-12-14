@@ -1,0 +1,4 @@
+# `make deploy`: images built on the laptop and loaded with `kind load`.
+image:
+  prefix: chivito
+  tag: dev

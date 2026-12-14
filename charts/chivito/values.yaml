@@ -1,0 +1,35 @@
+# The truck as Argo CD deploys it: images from GHCR.
+# The database password is NOT here: `make secrets` creates the Secret "postgres".
+
+image:
+  prefix: ghcr.io/i1ich/chivito-cluster
+  # CI writes the commit SHA here after it has pushed the images.
+  tag: "dev"
+
+autoscaling:
+  # hpa: CPU of the cooks. keda: orders waiting in the queue (needs KEDA installed).
+  mode: hpa
+  minReplicas: 1
+  maxReplicas: 8
+  scaleDownSeconds: 60      # calm period before firing anybody
+  cpuUtilization: 60        # hpa mode: % of the CPU each cook requested
+  lagCount: 5               # keda mode: waiting orders per cook
+
+orderApi:
+  replicas: 2
+
+hostname: chivito.localhost
+
+# Prices in Uruguayan pesos. A change here rolls order-api out again.
+truck:
+  currency: UYU
+  menu:
+    - id: chivito-al-plato
+      name: Chivito al plato
+      price: 690
+    - id: chivito-canadiense
+      name: Chivito canadiense
+      price: 590
+    - id: chivito-vegano
+      name: Chivito vegano
+      price: 520
