@@ -118,11 +118,11 @@ The demo endpoints (`/grill/fire`, `/truck/close`, `/truck/open`) exist only in 
 
 ## What I learned
 
-1. **Liveness and readiness answer different questions.** One restarts the container, the other only takes the pod out of the Service. Liveness must not check the database.
-2. **The autoscaler's metric decides the behaviour.** CPU gave one steady plateau; queue lag gave a sawtooth, because a queue that is drained looks like no work at all.
-3. **More pods are not free on one machine.** Eight busy cooks took CPU from `order-api`, and `POST /orders` p95 went past 500 ms.
-4. **Each field needs one owner.** No `replicas` on an autoscaled Deployment, and never two autoscalers on it.
-5. **A new ConfigMap does not restart anything.** A checksum annotation on the pod template turns a price change into a rollout.
+1. **A healthy pod and a ready pod are not the same thing.** A failed liveness probe restarts the container; a failed readiness probe only stops the traffic to it. If liveness checked the database, one slow database would restart every `order-api` pod at once.
+2. **An autoscaler is only as good as the number it watches.** On CPU, the cooks climbed to 8 and stayed there for the whole rush. On queue lag, they bounced between 1 and 8, because an empty queue looks exactly like no customers.
+3. **More pods do not mean more machine.** Eight busy cooks took CPU away from `order-api`, and `POST /orders` p95 reached 1.0-1.3 s against a 500 ms target. Scaling one service can slow down its neighbour.
+4. **A rollout can fail safely.** With `maxUnavailable: 0`, a release pointing at a missing image left the old pods serving, and `git revert` was the whole fix.
+5. **Git and the cluster must not argue over a field.** The autoscaled Deployment has no `replicas`, and a price change needs a checksum annotation, because a new ConfigMap alone restarts nothing.
 
 ## License
 
