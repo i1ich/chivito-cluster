@@ -1,5 +1,5 @@
 # Tell Prometheus what to scrape. Needs the monitoring stack's CRDs
-# (make monitoring), so it lives outside k8s/base.
+# (make monitoring), so it lives outside the chart.
 #
 # order-api has a Service, so a ServiceMonitor.
 apiVersion: monitoring.coreos.com/v1

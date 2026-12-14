@@ -1,10 +1,12 @@
 # chivito-cluster
 
+[![CI](https://github.com/i1ich/chivito-cluster/actions/workflows/ci.yml/badge.svg)](https://github.com/i1ich/chivito-cluster/actions/workflows/ci.yml)
+
 A learning project: running and scaling Spring Boot services on a local Kubernetes cluster.
 
 A Montevideo chivito food truck that survives Friday night on Kubernetes: autoscaling on CPU and queue length, self-healing, Helm, Argo CD GitOps, Prometheus and Grafana. Java 21, Spring Boot, Redis Streams.
 
-> **Status:** work in progress. See [PLAN.md](PLAN.md) for the build plan.
+The build plan is in [PLAN.md](PLAN.md).
 
 ## What it does
 
@@ -43,13 +45,15 @@ Requires Docker, kind, kubectl, helm, JDK 21 and k6 (see [PLAN.md section 5](PLA
 
 ```bash
 make cluster-up   # kind, Gateway API, Traefik, metrics-server
-make deploy       # build images with Jib, load them into kind, apply k8s/base
+make deploy       # build images with Jib, load them into kind, install the Helm chart
 make monitoring   # Prometheus, Grafana and the Friday-night dashboard
 make rush         # k6: 500 orders per minute for 5 minutes
 kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80   # http://localhost:3000, read-only without login
 ```
 
 The truck answers on `http://chivito.localhost:8080`. Grafana's password: `kubectl -n monitoring get secret monitoring-grafana -o jsonpath="{.data.admin-password}" | base64 -d`. Watch the cooks hired and sent home with `kubectl -n chivito get hpa -w`.
+
+`make lint` lints the chart. Instead of `make deploy`, you can let Argo CD run the truck from GitHub: see [GitOps](#gitops).
 
 ## Friday rush
 
@@ -64,7 +68,7 @@ The truck answers on `http://chivito.localhost:8080`. Grafana's password: `kubec
 
 ### CPU or queue? The same rush, two autoscalers
 
-`make keda-on` removes the CPU HPA and lets KEDA scale `kitchen-worker` on the **lag** of the Redis consumer group (`lagCount: 5`, so cooks = ceil(lag / 5), 1 to 8). `make keda-off` goes back. After `make deploy`, run `make keda-on` again: `k8s/base` re-creates the CPU HPA, and two autoscalers must never share a Deployment.
+`make keda-on` switches the chart to `autoscaling.mode=keda`: the CPU HPA goes, and KEDA scale `kitchen-worker` on the **lag** of the Redis consumer group (`lagCount: 5`, so cooks = ceil(lag / 5), 1 to 8). `make keda-off` goes back. A later `make deploy` returns to the HPA unless you pass `AUTOSCALING=keda`.
 
 | | CPU HPA | KEDA on queue lag |
 |---|---|---|
@@ -77,6 +81,27 @@ The truck answers on `http://chivito.localhost:8080`. Grafana's password: `kubec
 ![Grafana: KEDA scaling kitchen-worker on queue lag, a sawtooth between 1 and 8 pods](docs/friday-night-keda.jpg)
 
 Lag is a lagging signal: a cook that keeps up leaves no queue, so KEDA fires it, the queue builds again, and it hires it back. CPU is steadier but keeps cooks that the queue no longer needs. Scaling on lag fits spiky queues; for a steady rush a lag target plus a longer scale-down window (or `pendingEntriesCount`) would flatten the sawtooth.
+
+## GitOps
+
+```bash
+make cluster-up
+make argocd       # creates the database Secret, installs Argo CD, applies argocd/application.yaml
+kubectl -n argocd get application chivito -w
+```
+
+Argo CD renders `charts/chivito` from `main` and keeps the cluster equal to Git. CI tests every push, pushes both images to GHCR tagged with the commit SHA, and commits that tag to `charts/chivito/values.yaml`. Pull before your next push, because of that commit.
+
+| Change | How | What happens |
+|---|---|---|
+| New price | edit `truck.menu` in `values.yaml`, `git push` | the menu checksum changes, `order-api` rolls out with no `kubectl` |
+| Manual edit | `kubectl -n chivito scale deploy/order-api --replicas=4` | Argo CD puts it back to 2 within seconds |
+| Broken release | push an image tag that does not exist | new pods hang in `ImagePullBackOff`, the old ones keep serving; `git revert` cleans up |
+| KEDA | set `autoscaling.mode: keda` in `values.yaml` after `make keda-install` | Argo CD swaps the autoscaler |
+
+With Argo CD in charge, do not use `make deploy` or `make keda-on`: it reverts them. To run a fork, change `repoURL` in `argocd/application.yaml` and `image.prefix` in `values.yaml`.
+
+The UI: `kubectl -n argocd port-forward svc/argocd-server 8443:443`, user `admin`, password from `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d`.
 
 ## Break it yourself
 
@@ -93,7 +118,11 @@ The demo endpoints (`/grill/fire`, `/truck/close`, `/truck/open`) exist only in 
 
 ## What I learned
 
-_Five points, written at the end._
+1. **Liveness and readiness answer different questions.** One restarts the container, the other only takes the pod out of the Service. Liveness must not check the database.
+2. **The autoscaler's metric decides the behaviour.** CPU gave one steady plateau; queue lag gave a sawtooth, because a queue that is drained looks like no work at all.
+3. **More pods are not free on one machine.** Eight busy cooks took CPU from `order-api`, and `POST /orders` p95 went past 500 ms.
+4. **Each field needs one owner.** No `replicas` on an autoscaled Deployment, and never two autoscalers on it.
+5. **A new ConfigMap does not restart anything.** A checksum annotation on the pod template turns a price change into a rollout.
 
 ## License
 

@@ -15,7 +15,7 @@ PROMETHEUS_STACK_CHART_VERSION ?= 96.2.1
 KEDA_CHART_VERSION ?= 2.21.1
 ARGOCD_CHART_VERSION ?= 10.20.12
 
-.PHONY: help build test images load cluster-up cluster-down lint metrics-server monitoring dashboard rush keda-on keda-off argocd secrets deploy grill-fire close-truck
+.PHONY: help build test images load cluster-up cluster-down lint metrics-server monitoring dashboard rush keda-install keda-on keda-off argocd secrets deploy grill-fire close-truck
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -63,9 +63,11 @@ dashboard: ## (Re)load dashboards/friday-night.json into Grafana
 rush: ## Run the Friday rush: 500 orders per minute for 5 minutes (needs k6)
 	k6 run load/friday-rush.js
 
-keda-on: ## Scale the cooks on queue lag with KEDA (removes the CPU HPA first)
+keda-install: ## Install KEDA
 	helm upgrade --install keda keda --repo https://kedacore.github.io/charts --version $(KEDA_CHART_VERSION) \
 	  --namespace keda --create-namespace -f k8s/cluster/keda-values.yaml --wait --timeout 5m
+
+keda-on: keda-install ## Scale the cooks on queue lag with KEDA (removes the CPU HPA first)
 	kubectl -n chivito delete hpa kitchen-worker --ignore-not-found
 	$(HELM_APP) --set autoscaling.mode=keda
 
