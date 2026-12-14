@@ -1,0 +1,22 @@
+# The truck as described in Git. Argo CD renders charts/chivito from the main
+# branch and keeps the cluster equal to it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: chivito
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/i1ich/chivito-cluster.git
+    targetRevision: main
+    path: charts/chivito
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: chivito
+  syncPolicy:
+    automated:
+      prune: true      # deleted from Git means deleted from the cluster
+      selfHeal: true   # a manual kubectl edit is reverted
+    syncOptions:
+      - CreateNamespace=true

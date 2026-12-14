@@ -13,8 +13,9 @@ TRAEFIK_CHART_VERSION ?= 43.1.0
 METRICS_SERVER_CHART_VERSION ?= 3.14.0
 PROMETHEUS_STACK_CHART_VERSION ?= 96.2.1
 KEDA_CHART_VERSION ?= 2.21.1
+ARGOCD_CHART_VERSION ?= 10.20.12
 
-.PHONY: help build test images load cluster-up cluster-down lint metrics-server monitoring dashboard rush keda-on keda-off secrets deploy grill-fire close-truck
+.PHONY: help build test images load cluster-up cluster-down lint metrics-server monitoring dashboard rush keda-on keda-off argocd secrets deploy grill-fire close-truck
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -71,6 +72,11 @@ keda-on: ## Scale the cooks on queue lag with KEDA (removes the CPU HPA first)
 keda-off: ## Back to the CPU HPA (removes the KEDA ScaledObject first)
 	kubectl -n chivito delete scaledobject kitchen-worker --ignore-not-found
 	$(HELM_APP) --set autoscaling.mode=hpa
+
+argocd: secrets ## Install Argo CD and let it deploy the chart from GitHub
+	helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version $(ARGOCD_CHART_VERSION) \
+	  --namespace argocd --create-namespace -f k8s/cluster/argocd-values.yaml --wait --timeout 10m
+	kubectl apply -f argocd/application.yaml
 
 cluster-down: ## Delete the kind cluster
 	kind delete cluster --name $(CLUSTER)

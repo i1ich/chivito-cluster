@@ -1,0 +1,12 @@
+# Argo CD trimmed for a laptop: one Application, no SSO, no notifications.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+configs:
+  cm:
+    # How often Argo CD looks at Git
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 0s
