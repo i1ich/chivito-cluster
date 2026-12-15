@@ -1,6 +1,13 @@
 # The menu and prices. order-api reads this file at startup
 # (spring.config.import), so a price change needs a rollout: the checksum
 # annotation on the Deployment triggers it.
+{{- $ids := list }}
+{{- range .Values.truck.menu }}
+{{- if has .id $ids }}
+{{- fail (printf "truck.menu: duplicate id %q" .id) }}
+{{- end }}
+{{- $ids = append $ids .id }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

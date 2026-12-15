@@ -1,4 +1,7 @@
 # Who hires the cooks. Exactly one autoscaler may own the Deployment.
+{{- if lt (int .Values.autoscaling.maxReplicas) (int .Values.autoscaling.minReplicas) }}
+{{- fail (printf "autoscaling.maxReplicas (%v) must not be less than minReplicas (%v)" .Values.autoscaling.maxReplicas .Values.autoscaling.minReplicas) }}
+{{- end }}
 {{- if eq .Values.autoscaling.mode "hpa" }}
 # Hire more cooks when the grill gets hot.
 apiVersion: autoscaling/v2

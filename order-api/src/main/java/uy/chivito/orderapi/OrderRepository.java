@@ -46,24 +46,29 @@ public class OrderRepository {
     }
 
     /**
-     * Marks up to {@code limit} orders that have been RECEIVED for longer than
-     * {@code seconds} as queued again, and returns their ids. SKIP LOCKED lets
-     * every order-api replica run this job without queueing an order twice.
+     * Marks up to {@code limit} stuck orders as queued again, and returns their ids:
+     * RECEIVED for longer than {@code receivedSeconds}, or COOKING for longer than
+     * {@code cookingSeconds}. SKIP LOCKED lets every order-api replica run this job
+     * without queueing an order twice.
      */
-    public List<UUID> claimStuck(int seconds, int limit) {
+    public List<UUID> claimStuck(int receivedSeconds, int cookingSeconds, int limit) {
         return jdbc.sql("""
                 UPDATE orders SET queued_at = now()
                 WHERE id IN (
                     SELECT id FROM orders
-                    WHERE status = 'RECEIVED'
+                    WHERE (status = 'RECEIVED'
                       -- NULL: saved by an older order-api during a rolling update
-                      AND coalesce(queued_at, created_at) < now() - make_interval(secs => :seconds)
+                      AND coalesce(queued_at, created_at) < now() - make_interval(secs => :receivedSeconds))
+                    OR (status = 'COOKING'
+                      -- The later of the two, so an order just queued again is not queued twice
+                      AND greatest(cooking_started_at, queued_at) < now() - make_interval(secs => :cookingSeconds))
                     ORDER BY coalesce(queued_at, created_at)
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED)
                 RETURNING id
                 """)
-                .param("seconds", seconds)
+                .param("receivedSeconds", receivedSeconds)
+                .param("cookingSeconds", cookingSeconds)
                 .param("limit", limit)
                 .query(UUID.class)
                 .list();

@@ -1,0 +1,179 @@
+# The HTTP contract of order-api. ContractTest checks real responses against this
+# file: an undocumented status, content type or field fails the build.
+# Behaviour behind the shapes is specified in docs/SPEC.md.
+openapi: 3.1.0
+info:
+  title: order-api
+  version: 1.0.0
+  description: Takes chivito orders and reports their status.
+  license:
+    name: MIT
+    identifier: MIT
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+servers:
+  - url: http://chivito.localhost:8080
+    description: The kind cluster, through the Gateway
+
+paths:
+  /menu:
+    get:
+      operationId: getMenu
+      summary: The menu and prices this pod is serving
+      responses:
+        "200":
+          description: The menu
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Menu" }
+        "405": { $ref: "#/components/responses/Error" }
+
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Order one kind of chivito
+      description: >
+        Not idempotent: sending the same body twice creates two orders.
+        The order is saved before it is queued, so 201 means "saved",
+        not "the kitchen has it".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewOrder" }
+      responses:
+        "201":
+          description: Saved. The status is always RECEIVED.
+          headers:
+            Location:
+              required: true
+              description: Path of the new order, relative to the host
+              schema: { type: string, pattern: "^/orders/[0-9a-f-]{36}$" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/Error" }
+        "405": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
+
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      summary: One order and its status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "405": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
+
+components:
+  responses:
+    Error:
+      description: >
+        The request failed. The body does not say why: Spring Boot hides the message.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Menu:
+      type: object
+      additionalProperties: false
+      required: [currency, menu]
+      properties:
+        currency: { $ref: "#/components/schemas/Currency" }
+        menu:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/MenuItem" }
+
+    MenuItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, price]
+      properties:
+        id: { $ref: "#/components/schemas/MenuItemId" }
+        name: { type: string, minLength: 1 }
+        price: { $ref: "#/components/schemas/Money" }
+
+    MenuItemId:
+      type: string
+      pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+
+    Currency:
+      type: string
+      description: ISO 4217 code
+      pattern: "^[A-Z]{3}$"
+
+    Money:
+      type: number
+      description: >
+        Compare as a number, not as text: the same total is 1040 in the POST
+        response and 1040.00 in the GET response.
+      exclusiveMinimum: 0
+      maximum: 9999999999.99
+      multipleOf: 0.01
+
+    NewOrder:
+      type: object
+      description: >
+        What a client may send. The server is laxer today (SPEC.md, D-06).
+      additionalProperties: false
+      required: [item, quantity]
+      properties:
+        item:
+          description: The id of an item on the menu
+          $ref: "#/components/schemas/MenuItemId"
+        quantity: { type: integer, minimum: 1, maximum: 20 }
+
+    Order:
+      type: object
+      additionalProperties: false
+      required: [id, item, quantity, total, currency, status, createdAt, readyAt, cookedBy]
+      properties:
+        id: { type: string, format: uuid }
+        item: { $ref: "#/components/schemas/MenuItemId" }
+        quantity: { type: integer, minimum: 1, maximum: 20 }
+        total: { $ref: "#/components/schemas/Money" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        status: { enum: [RECEIVED, COOKING, READY] }
+        createdAt: { type: string, format: date-time }
+        readyAt: { type: [string, "null"], format: date-time }
+        cookedBy:
+          description: Name of the pod that cooked the order
+          type: [string, "null"]
+          minLength: 1
+      # Which fields are filled in each state
+      oneOf:
+        - properties:
+            status: { const: RECEIVED }
+            readyAt: { type: "null" }
+            cookedBy: { type: "null" }
+        - properties:
+            status: { const: COOKING }
+            readyAt: { type: "null" }
+            cookedBy: { type: string }
+        - properties:
+            status: { const: READY }
+            readyAt: { type: string }
+            cookedBy: { type: string }
+
+    Error:
+      type: object
+      additionalProperties: false
+      required: [timestamp, status, error, path]
+      properties:
+        timestamp: { type: string, format: date-time }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        error: { type: string, description: The HTTP reason phrase }
+        path: { type: string }

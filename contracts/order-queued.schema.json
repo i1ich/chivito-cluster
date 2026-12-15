@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Entry of the Redis stream \"orders\"",
+  "description": "order-api (producer) -> kitchen-worker (consumer group \"kitchen\"). The entry's fields as a JSON object; Redis stores every value as a string. The order itself stays in PostgreSQL. The same orderId may appear more than once.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["orderId"],
+  "properties": {
+    "orderId": {
+      "description": "orders.id",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

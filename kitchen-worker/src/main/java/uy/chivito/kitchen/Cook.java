@@ -123,8 +123,9 @@ class Cook implements SmartLifecycle {
     }
 
     private void handle(RedisCommands<String, String> redis, StreamMessage<String, String> message) {
-        var id = UUID.fromString(message.getBody().get("orderId"));
-        if (orders.startCooking(id, props.cookName())) {
+        var id = orderId(message);
+        // A malformed entry can never be cooked: skip it, or it comes back forever
+        if (id != null && orders.startCooking(id, props.cookName())) {
             cookingTime.record(() -> {
                 Grill.cook(props.cookCpu());
                 orders.markReady(id);
@@ -133,6 +134,17 @@ class Cook implements SmartLifecycle {
         // Acknowledge only now: a cook that dies before this line leaves the
         // message pending, and another cook claims it.
         redis.xack(props.stream(), props.group(), message.getId());
+    }
+
+    /** The order id, or null if the entry breaks contracts/order-queued.schema.json. */
+    private static UUID orderId(StreamMessage<String, String> message) {
+        var value = message.getBody().get("orderId");
+        try {
+            return UUID.fromString(value == null ? "" : value);
+        } catch (IllegalArgumentException e) {
+            log.error("Dropping malformed stream entry {}: {}", message.getId(), message.getBody());
+            return null;
+        }
     }
 
     private static void sleep(Duration duration) {

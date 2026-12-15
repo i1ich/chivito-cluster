@@ -1,6 +1,6 @@
 # The order queue: a Redis 7 stream. No persistence on purpose. If Redis
 # restarts, the stream is gone, and order-api's re-queue job sends every
-# order still RECEIVED to the kitchen again: PostgreSQL is the source of truth.
+# unfinished order to the kitchen again: PostgreSQL is the source of truth.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

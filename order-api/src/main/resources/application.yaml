@@ -10,6 +10,10 @@ spring:
   data:
     redis:
       host: ${REDIS_HOST:localhost}
+      # The default is 60 s. POST /orders must not wait for a dead Redis: the
+      # order is already saved, and RequeueJob queues it later.
+      connect-timeout: 1s
+      timeout: 1s
   config:
     # In Kubernetes the menu comes from the order-api-menu ConfigMap
     import: optional:file:/config/menu.yaml

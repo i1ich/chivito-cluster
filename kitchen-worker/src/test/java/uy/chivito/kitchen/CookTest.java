@@ -93,6 +93,17 @@ class CookTest {
         await().atMost(Duration.ofSeconds(5)).until(() -> commands.xpending("orders", "kitchen").getCount() == 0);
     }
 
+    @Test
+    void malformedEntriesDoNotStopTheKitchen() {
+        commands.xadd("orders", Map.of("orderId", "not-a-uuid"));
+        commands.xadd("orders", Map.of("foo", "bar"));
+        var id = newOrder();
+        commands.xadd("orders", Map.of("orderId", id.toString()));
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> status(id).equals("READY"));
+        await().atMost(Duration.ofSeconds(5)).until(() -> commands.xpending("orders", "kitchen").getCount() == 0);
+    }
+
     private UUID newOrder() {
         var id = UUID.randomUUID();
         jdbc.sql("""

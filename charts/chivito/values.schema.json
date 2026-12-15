@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Values of the chivito chart",
+  "description": "Helm checks this on lint, template, install and upgrade; so does Argo CD when it renders the chart. Rules across fields (maxReplicas >= minReplicas, unique menu ids) are checked in the templates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "autoscaling", "orderApi", "hostname", "truck"],
+  "properties": {
+    "global": { "type": "object" },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prefix", "tag"],
+      "properties": {
+        "prefix": {
+          "description": "Registry and path in front of /order-api and /kitchen-worker",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._:/-]*[a-z0-9]$"
+        },
+        "tag": {
+          "description": "Commit SHA from CI, or \"dev\" locally. Quote it: an all-digit SHA would be read as a number.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+        }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "minReplicas", "maxReplicas", "scaleDownSeconds", "cpuUtilization", "lagCount"],
+      "properties": {
+        "mode": { "enum": ["hpa", "keda"] },
+        "minReplicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1 },
+        "scaleDownSeconds": { "type": "integer", "minimum": 0, "maximum": 3600 },
+        "cpuUtilization": {
+          "description": "hpa mode: % of the CPU request. Above 100 is legal, because the limit is higher than the request.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "lagCount": {
+          "description": "keda mode: waiting orders per cook",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "orderApi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replicas"],
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "hostname": {
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
+    },
+    "truck": {
+      "description": "Copied into the order-api-menu ConfigMap, then bound to TruckProperties",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "menu"],
+      "properties": {
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "menu": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "price"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+              "name": { "type": "string", "minLength": 1 },
+              "price": {
+                "description": "The maximum keeps price * 20 inside orders.total, numeric(12,2)",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 499999999.99,
+                "multipleOf": 0.01
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

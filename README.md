@@ -6,7 +6,7 @@ A learning project: running and scaling Spring Boot services on a local Kubernet
 
 A Montevideo chivito food truck that survives Friday night on Kubernetes: autoscaling on CPU and queue length, self-healing, Helm, Argo CD GitOps, Prometheus and Grafana. Java 21, Spring Boot, Redis Streams.
 
-The build plan is in [PLAN.md](PLAN.md).
+The build plan is in [PLAN.md](PLAN.md), the exact behaviour and its known gaps in [docs/SPEC.md](docs/SPEC.md).
 
 ## What it does
 
