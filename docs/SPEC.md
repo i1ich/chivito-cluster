@@ -27,7 +27,7 @@ A change to a contract goes in the same commit as the code that needs it.
 | `READY` | pod name | set | The cook finished. Final |
 
 - **O-1** Transitions: `RECEIVED -> COOKING -> READY`, plus `COOKING -> COOKING` when another cook takes over. Nothing else.
-- **O-2** `READY` never changes again, including `ready_at` and `cooked_by`. *(D-05)*
+- **O-2** `READY` never changes again, including `ready_at` and `cooked_by`.
 - **O-3** Every saved order becomes `READY` as long as PostgreSQL, Redis and one cook are eventually up.
 - **O-4** `total = price * quantity`, with the price the serving pod had at `POST` time. Later price changes do not touch existing orders. During a rollout two prices are live at once.
 - **O-5** `item` must be on the serving pod's menu; `quantity` is an integer from 1 to 20. *(D-06)*
@@ -37,7 +37,7 @@ A change to a contract goes in the same commit as the code that needs it.
 
 - **K-1** PostgreSQL is the source of truth. Redis keeps nothing on disk, and losing the stream must not lose orders.
 - **K-2** Order of work: save, then `XADD`. If `XADD` fails, the client still gets `201` and the re-queue job repairs it. `XADD` may take at most 1 s.
-- **K-3** Delivery is at least once: the same `orderId` may arrive more than once.
+- **K-3** Delivery is at least once: the same `orderId` may arrive more than once, for example when an order waits longer than 60 s and is re-queued. A cook that gets an order another cook is on leaves the message pending; it comes back after 30 s, and by then the order is `READY` or needs a new cook. Only the cook in `cooked_by` can set `READY`.
 - **K-4** A cook acknowledges only after `READY` is committed.
 - **K-5** An entry that does not match the schema is logged, acknowledged and dropped, so it cannot stop other orders.
 
@@ -87,7 +87,6 @@ Fixed deviations are removed and their numbers are not reused. "Run" means repro
 
 | Id | What happens today | Evidence | Suggested fix |
 |---|---|---|---|
-| **D-05** | A duplicate message for an order being cooked is cooked again, and the second `markReady` overwrites `ready_at`. Likely when the backlog is older than 60 s, because the job then re-queues waiting orders | Read: `OrderBook` | `markReady` only from `COOKING` and only for the same cook |
 | **D-06** | `quantity: 1.7` is accepted as 1, `"3"` as 3; unknown fields are ignored and a repeated key takes the last value | Run | Strict Jackson settings in `order-api` |
 | **D-07** | An order of 20 chivitos takes as much CPU as an order of 1, and "chivitos per minute" counts orders. The nightly report counts `quantity`, so the two disagree | Read: `Cook.handle` | Depends on Q-01 |
 | **D-08** | The report fails for good if the database is unreachable for about a minute: three attempts, no later run. It covers "the last 24 hours" from whenever it runs, so a late or manual run overlaps or leaves gaps | Run (3 failed pods during a DNS outage); read for the window | A fixed business day in the query, a higher `backoffLimit` |

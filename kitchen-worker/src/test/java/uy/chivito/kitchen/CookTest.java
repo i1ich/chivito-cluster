@@ -63,6 +63,7 @@ class CookTest {
     }
 
     @Autowired JdbcClient jdbc;
+    @Autowired OrderBook orders;
 
     @Test
     void orderBecomesReadyAndIsAcknowledged() {
@@ -102,6 +103,48 @@ class CookTest {
 
         await().atMost(Duration.ofSeconds(15)).until(() -> status(id).equals("READY"));
         await().atMost(Duration.ofSeconds(5)).until(() -> commands.xpending("orders", "kitchen").getCount() == 0);
+    }
+
+    @Test
+    void orderQueuedTwiceIsCookedOnce() {
+        var id = newOrder();
+        assertThat(orders.startCooking(id, "a", false)).isEqualTo(OrderBook.Start.TAKEN);
+        assertThat(orders.startCooking(id, "b", false)).isEqualTo(OrderBook.Start.BUSY);
+
+        assertThat(orders.markReady(id, "a")).isTrue();
+        var readyAt = readyAt(id);
+        assertThat(orders.startCooking(id, "b", true)).isEqualTo(OrderBook.Start.DONE);
+        assertThat(orders.markReady(id, "a")).isFalse();
+        assertThat(readyAt(id)).isEqualTo(readyAt);
+        assertThat(cookedBy(id)).isEqualTo("a");
+    }
+
+    @Test
+    void slowCookCannotFinishAnOrderTakenOver() {
+        var id = newOrder();
+        orders.startCooking(id, "slow", false);
+        assertThat(orders.startCooking(id, "b", true)).isEqualTo(OrderBook.Start.TAKEN);
+
+        assertThat(orders.markReady(id, "slow")).isFalse();
+        assertThat(status(id)).isEqualTo("COOKING");
+        assertThat(orders.markReady(id, "b")).isTrue();
+        assertThat(cookedBy(id)).isEqualTo("b");
+    }
+
+    /** What order-api's re-queue job sends after a cook died and Redis lost the stream. */
+    @Test
+    void requeuedOrderOfADeadCookIsCooked() {
+        var id = newOrder();
+        orders.startCooking(id, "dead-cook", false);
+        commands.xadd("orders", Map.of("orderId", id.toString()));
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> status(id).equals("READY"));
+        assertThat(cookedBy(id)).isEqualTo("cook-test");
+        await().atMost(Duration.ofSeconds(5)).until(() -> commands.xpending("orders", "kitchen").getCount() == 0);
+    }
+
+    private String readyAt(UUID id) {
+        return jdbc.sql("SELECT ready_at::text FROM orders WHERE id = :id").param("id", id).query(String.class).single();
     }
 
     private UUID newOrder() {

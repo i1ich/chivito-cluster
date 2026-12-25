@@ -35,6 +35,9 @@ class Cook implements SmartLifecycle {
     private final KitchenProperties props;
     private final OrderBook orders;
     private final Timer cookingTime;
+    /** claimed: taken over with XAUTOCLAIM, so its previous cook gave up on it. */
+    private record Delivery(StreamMessage<String, String> message, boolean claimed) {}
+
     private volatile boolean running;
     private Thread thread;
     private RedisClient client;
@@ -81,9 +84,9 @@ class Cook implements SmartLifecycle {
                 createGroup(redis);
                 log.info("Cook {} at the grill", props.cookName());
                 while (running) {
-                    var message = nextOrder(redis, me);
-                    if (message != null) {
-                        handle(redis, message);
+                    var delivery = nextOrder(redis, me);
+                    if (delivery != null) {
+                        handle(redis, delivery);
                     }
                 }
             } catch (RuntimeException e) {
@@ -106,34 +109,47 @@ class Cook implements SmartLifecycle {
         }
     }
 
-    private StreamMessage<String, String> nextOrder(RedisCommands<String, String> redis, Consumer<String> me) {
+    private Delivery nextOrder(RedisCommands<String, String> redis, Consumer<String> me) {
         // First, orders a dead cook left half done
         var claimed = redis.xautoclaim(props.stream(),
                 XAutoClaimArgs.Builder.xautoclaim(me, props.claimAfter(), "0-0").count(1));
         if (!claimed.getMessages().isEmpty()) {
             var message = claimed.getMessages().getFirst();
             log.info("Took over order {} from a dead cook", message.getBody().get("orderId"));
-            return message;
+            return new Delivery(message, true);
         }
         // Then new orders, waiting up to 2 s
         List<StreamMessage<String, String>> fresh = redis.xreadgroup(me,
                 XReadArgs.Builder.block(Duration.ofSeconds(2)).count(1),
                 XReadArgs.StreamOffset.lastConsumed(props.stream()));
-        return fresh.isEmpty() ? null : fresh.getFirst();
+        return fresh.isEmpty() ? null : new Delivery(fresh.getFirst(), false);
     }
 
-    private void handle(RedisCommands<String, String> redis, StreamMessage<String, String> message) {
+    private void handle(RedisCommands<String, String> redis, Delivery delivery) {
+        var message = delivery.message();
         var id = orderId(message);
         // A malformed entry can never be cooked: skip it, or it comes back forever
-        if (id != null && orders.startCooking(id, props.cookName())) {
-            cookingTime.record(() -> {
-                Grill.cook(props.cookCpu());
-                orders.markReady(id);
-            });
+        if (id == null || cook(id, delivery.claimed())) {
+            // Acknowledge only now: a cook that dies before this line leaves the
+            // message pending, and another cook claims it.
+            redis.xack(props.stream(), props.group(), message.getId());
         }
-        // Acknowledge only now: a cook that dies before this line leaves the
-        // message pending, and another cook claims it.
-        redis.xack(props.stream(), props.group(), message.getId());
+    }
+
+    /**
+     * False while another cook has this order: the same id can be queued twice. The
+     * message then stays pending and comes back with XAUTOCLAIM. By that time the
+     * order is READY, or its cook is dead and this one takes it over.
+     */
+    private boolean cook(UUID id, boolean takeOver) {
+        return switch (orders.startCooking(id, props.cookName(), takeOver)) {
+            case DONE -> true;
+            case BUSY -> false;
+            case TAKEN -> cookingTime.record(() -> {
+                Grill.cook(props.cookCpu());
+                return orders.markReady(id, props.cookName());
+            });
+        };
     }
 
     /** The order id, or null if the entry breaks contracts/order-queued.schema.json. */
