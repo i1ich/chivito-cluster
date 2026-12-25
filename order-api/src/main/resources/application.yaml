@@ -7,6 +7,15 @@ spring:
     password: ${DB_PASSWORD:chivito}
     hikari:
       maximum-pool-size: 5
+      # Without PostgreSQL, answer 503 quickly. The default wait is 30 s.
+      connection-timeout: 2000
+      validation-timeout: 1000
+      data-source-properties:
+        connectTimeout: 2   # seconds
+        socketTimeout: 5    # seconds without an answer; also limits each migration statement
+  flyway:
+    # The database may start later than this pod: wait about 30 s before giving up
+    connect-retries: 5
   data:
     redis:
       host: ${REDIS_HOST:localhost}

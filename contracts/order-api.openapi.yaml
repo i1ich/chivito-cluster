@@ -55,6 +55,13 @@ paths:
         "405": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
+        "503":
+          description: >
+            PostgreSQL is unreachable. After a POST the order may still have been
+            saved, if the connection broke while waiting for the answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /orders/{id}:
     get:
@@ -75,6 +82,13 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "405": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
+        "503":
+          description: >
+            PostgreSQL is unreachable. After a POST the order may still have been
+            saved, if the connection broke while waiting for the answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
 components:
   responses:

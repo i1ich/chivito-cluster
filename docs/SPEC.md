@@ -57,7 +57,7 @@ Required: `cook-cpu` in wall-clock time < `claim-after` < re-queue age. Nothing 
 
 | Event | Required behaviour |
 |---|---|
-| PostgreSQL down | `GET /menu` works. Orders fail fast with a 5xx. No restarts. *(D-03, Q-03)* |
+| PostgreSQL down | `GET /menu` works. Orders get `503` within about 2 s, or 5 s if the connection breaks mid-query. Readiness stays `UP`: with one shared database, taking every pod out would also close the menu. No restarts |
 | Redis down | Orders are accepted at normal speed and cooked once Redis is back. |
 | Cook killed | Another cook finishes the order after 30 s |
 | Liveness fails 3 times, 10 s apart | The container restarts; the pod keeps its name |
@@ -87,7 +87,6 @@ Fixed deviations are removed and their numbers are not reused. "Run" means repro
 
 | Id | What happens today | Evidence | Suggested fix |
 |---|---|---|---|
-| **D-03** | With PostgreSQL down, requests hang for 30 s, then get `500`; readiness stays `UP` | Run | Hikari `connection-timeout` of 2 to 3 s, and `503` instead of `500` |
 | **D-05** | A duplicate message for an order being cooked is cooked again, and the second `markReady` overwrites `ready_at`. Likely when the backlog is older than 60 s, because the job then re-queues waiting orders | Read: `OrderBook` | `markReady` only from `COOKING` and only for the same cook |
 | **D-06** | `quantity: 1.7` is accepted as 1, `"3"` as 3; unknown fields are ignored and a repeated key takes the last value | Run | Strict Jackson settings in `order-api` |
 | **D-07** | An order of 20 chivitos takes as much CPU as an order of 1, and "chivitos per minute" counts orders. The nightly report counts `quantity`, so the two disagree | Read: `Cook.handle` | Depends on Q-01 |
@@ -105,7 +104,6 @@ The default applies until somebody decides otherwise.
 |---|---|---|
 | **Q-01** | Is 200 ms of CPU per order or per chivito? | Per order, as coded. k6 always orders 1, so the rush is the same either way |
 | **Q-02** | Does revenue include orders that are not `READY`? What is a business day? | All orders count; the last 24 h |
-| **Q-03** | What does a client see when the database is down? | `500` |
 | **Q-04** | Is p95 < 500 ms an acceptance criterion or an observation? The plan asks only for pods climbing toward 8 and returning to 1 | Observation |
 | **Q-05** | May a client safely retry `POST /orders`? | No |
 | **Q-06** | Should errors say what is wrong? | No: status only |

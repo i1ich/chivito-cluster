@@ -8,6 +8,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import com.networknt.schema.InputFormat;
@@ -25,6 +27,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Range;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.yaml.snakeyaml.Yaml;
 
 import tools.jackson.databind.JsonNode;
@@ -50,6 +53,7 @@ class ContractTest {
     @Value("${local.server.port}") int port;
     @Autowired StringRedisTemplate redis;
     @Autowired JdbcClient jdbc;
+    @Autowired PostgreSQLContainer postgres;
 
     @BeforeEach
     void clean() {
@@ -108,6 +112,28 @@ class ContractTest {
         check("get", "/menu", 405, send("DELETE", "/menu", null, null));
         check("get", "/orders/{id}", 400, send("GET", "/orders/not-a-uuid", null, null));
         check("get", "/orders/{id}", 404, send("GET", "/orders/" + UUID.randomUUID(), null, null));
+    }
+
+    @Test
+    void databaseDown() throws Exception {
+        var newOrder = "{\"item\":\"chivito-vegano\",\"quantity\":1}";
+        check("post", "/orders", 201, order(newOrder));
+        var docker = postgres.getDockerClient();
+        docker.pauseContainerCmd(postgres.getContainerId()).exec();
+        try {
+            var start = Instant.now();
+            check("post", "/orders", 503, order(newOrder));
+            assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofSeconds(8));
+
+            start = Instant.now();
+            check("get", "/orders/{id}", 503, send("GET", "/orders/" + UUID.randomUUID(), null, null));
+            assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofSeconds(8));
+
+            check("get", "/menu", 200, send("GET", "/menu", null, null));
+        } finally {
+            docker.unpauseContainerCmd(postgres.getContainerId()).exec();
+        }
+        check("post", "/orders", 201, order(newOrder));
     }
 
     private JsonNode getOrder(UUID id) throws Exception {
