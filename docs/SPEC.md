@@ -95,7 +95,7 @@ Fixed deviations are removed and their numbers are not reused. "Run" means repro
 | **D-09** | A worker without Redis is `Ready`, and an `Error` such as `OutOfMemoryError` ends the cook thread while the pod stays healthy | Run for Redis; read for the thread | Liveness that checks the cook thread is alive |
 | **D-10** | Finished report jobs are deleted after 24 h (`ttlSecondsAfterFinished`), so `successfulJobsHistoryLimit: 3` never keeps three | Read | Drop the TTL |
 | **D-11** | If `/config/menu.yaml` is missing, `order-api` starts with the prices built into the jar | Read: `optional:` in `application.yaml` | Required import in the cluster profile |
-| **D-12** | The k6 threshold p95 < 500 ms fails in `hpa` mode (1.0 to 1.3 s), so `make rush` ends with an error | README | Depends on Q-04 |
+| **D-12** | The k6 threshold p95 < 500 ms depends on how busy the laptop is: 1.0 to 1.3 s in the first `hpa` runs, 25 ms on 24 December 2026. When it fails, `make rush` ends with an error | Run; README | Depends on Q-04 |
 
 ## 7. Open questions
 
