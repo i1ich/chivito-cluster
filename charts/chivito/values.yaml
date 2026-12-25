@@ -4,7 +4,7 @@
 image:
   prefix: ghcr.io/i1ich/chivito-cluster
   # CI writes the commit SHA here after it has pushed the images.
-  tag: "9fc2935c54257e9580dcc93c46358a6eb781cab5"
+  tag: "c484bffa4dc374bb1175effc6e95e05638168213"
 
 autoscaling:
   # hpa: CPU of the cooks. keda: orders waiting in the queue (needs KEDA installed).
