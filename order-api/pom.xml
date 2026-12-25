@@ -7,7 +7,7 @@
   <parent>
     <groupId>uy.chivito</groupId>
     <artifactId>chivito-cluster</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
   </parent>
 
   <artifactId>order-api</artifactId>

@@ -36,7 +36,7 @@ A change to a contract goes in the same commit as the code that needs it.
 ## 3. Queue
 
 - **K-1** PostgreSQL is the source of truth. Redis keeps nothing on disk, and losing the stream must not lose orders.
-- **K-2** Order of work: save, then `XADD`. If `XADD` fails, the client still gets `201` and the re-queue job repairs it. `XADD` may take at most 1 s.
+- **K-2** Order of work: save, then `XADD`. If `XADD` fails, the client still gets `201` and the re-queue job repairs it. With Redis hanging, `POST /orders` takes about 2 s at most.
 - **K-3** Delivery is at least once: the same `orderId` may arrive more than once, for example when an order waits longer than 60 s and is re-queued. A cook that gets an order another cook is on leaves the message pending; it comes back after 30 s, and by then the order is `READY` or needs a new cook. Only the cook in `cooked_by` can set `READY`.
 - **K-4** A cook acknowledges only after `READY` is committed.
 - **K-5** An entry that does not match the schema is logged, acknowledged and dropped, so it cannot stop other orders.
