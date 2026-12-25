@@ -38,7 +38,11 @@ class Cook implements SmartLifecycle {
     /** claimed: taken over with XAUTOCLAIM, so its previous cook gave up on it. */
     private record Delivery(StreamMessage<String, String> message, boolean claimed) {}
 
+    /** Longer than the 2 s blocking read, short enough to notice a hanging Redis. */
+    private static final Duration REDIS_TIMEOUT = Duration.ofSeconds(5);
+
     private volatile boolean running;
+    private volatile boolean connected;
     private Thread thread;
     private RedisClient client;
 
@@ -54,7 +58,8 @@ class Cook implements SmartLifecycle {
 
     @Override
     public void start() {
-        client = RedisClient.create(RedisURI.create(props.redisHost(), props.redisPort()));
+        client = RedisClient.create(RedisURI.builder()
+                .withHost(props.redisHost()).withPort(props.redisPort()).withTimeout(REDIS_TIMEOUT).build());
         running = true;
         thread = Thread.ofPlatform().name("cook").start(this::work);
     }
@@ -76,12 +81,22 @@ class Cook implements SmartLifecycle {
         return running;
     }
 
+    /** False if the thread died, for example of an OutOfMemoryError, while it should work. */
+    boolean isAlive() {
+        return !running || thread.isAlive();
+    }
+
+    boolean isConnected() {
+        return connected;
+    }
+
     private void work() {
         var me = Consumer.from(props.group(), props.cookName());
         while (running) {
             try (StatefulRedisConnection<String, String> connection = client.connect()) {
                 var redis = connection.sync();
                 createGroup(redis);
+                connected = true;
                 log.info("Cook {} at the grill", props.cookName());
                 while (running) {
                     var delivery = nextOrder(redis, me);
@@ -90,6 +105,7 @@ class Cook implements SmartLifecycle {
                     }
                 }
             } catch (RuntimeException e) {
+                connected = false;
                 // Also covers NOGROUP after a Redis restart: reconnecting recreates the group
                 if (running) {
                     log.warn("Kitchen problem, retrying in 2 s: {}", e.getMessage());

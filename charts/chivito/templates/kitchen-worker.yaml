@@ -75,6 +75,8 @@ metadata:
   name: kitchen-worker
 spec:
   maxUnavailable: 1
+  # Without Redis no cook is ready. They must not block a node drain then.
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app.kubernetes.io/name: kitchen-worker

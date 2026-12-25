@@ -60,6 +60,8 @@ Required: `cook-cpu` in wall-clock time < `claim-after` < re-queue age. Nothing 
 | PostgreSQL down | `GET /menu` works. Orders get `503` within about 2 s, or 5 s if the connection breaks mid-query. Readiness stays `UP`: with one shared database, taking every pod out would also close the menu. No restarts |
 | Redis down | Orders are accepted at normal speed and cooked once Redis is back. |
 | Cook killed | Another cook finishes the order after 30 s |
+| Redis hangs or is gone (`kitchen-worker`) | The cook is not `Ready` within about 20 s, is not restarted, and works again once Redis is back |
+| The cook thread dies (`kitchen-worker`) | Liveness fails and the container restarts |
 | Liveness fails 3 times, 10 s apart | The container restarts; the pod keeps its name |
 | Readiness fails twice, 5 s apart (`order-api`) | The pod leaves the endpoints and is not restarted |
 | Menu changed in `values.yaml` | `order-api` rolls out with no failed requests |
@@ -90,7 +92,6 @@ Fixed deviations are removed and their numbers are not reused. "Run" means repro
 | **D-06** | `quantity: 1.7` is accepted as 1, `"3"` as 3; unknown fields are ignored and a repeated key takes the last value | Run | Strict Jackson settings in `order-api` |
 | **D-07** | An order of 20 chivitos takes as much CPU as an order of 1, and "chivitos per minute" counts orders. The nightly report counts `quantity`, so the two disagree | Read: `Cook.handle` | Depends on Q-01 |
 | **D-08** | The report fails for good if the database is unreachable for about a minute: three attempts, no later run. It covers "the last 24 hours" from whenever it runs, so a late or manual run overlaps or leaves gaps | Run (3 failed pods during a DNS outage); read for the window | A fixed business day in the query, a higher `backoffLimit` |
-| **D-09** | A worker without Redis is `Ready`, and an `Error` such as `OutOfMemoryError` ends the cook thread while the pod stays healthy | Run for Redis; read for the thread | Liveness that checks the cook thread is alive |
 | **D-10** | Finished report jobs are deleted after 24 h (`ttlSecondsAfterFinished`), so `successfulJobsHistoryLimit: 3` never keeps three | Read | Drop the TTL |
 | **D-11** | If `/config/menu.yaml` is missing, `order-api` starts with the prices built into the jar | Read: `optional:` in `application.yaml` | Required import in the cluster profile |
 | **D-12** | The k6 threshold p95 < 500 ms depends on how busy the laptop is: 1.0 to 1.3 s in the first `hpa` runs, 25 ms on 24 December 2026. When it fails, `make rush` ends with an error | Run; README | Depends on Q-04 |

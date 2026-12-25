@@ -2,6 +2,8 @@ package uy.chivito.kitchen;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import java.time.Duration;
 import java.util.Map;
@@ -10,6 +12,7 @@ import java.util.UUID;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.sync.RedisCommands;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -18,15 +21,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-@SpringBootTest(properties = {"kitchen.cook-name=cook-test", "kitchen.claim-after=1s"})
+@SpringBootTest(properties = {"kitchen.cook-name=cook-test", "kitchen.claim-after=1s",
+        "management.endpoint.health.show-components=always"})
+@AutoConfigureMockMvc
 @Testcontainers
 class CookTest {
 
@@ -64,6 +71,7 @@ class CookTest {
 
     @Autowired JdbcClient jdbc;
     @Autowired OrderBook orders;
+    @Autowired MockMvc mvc;
 
     @Test
     void orderBecomesReadyAndIsAcknowledged() {
@@ -141,6 +149,55 @@ class CookTest {
         await().atMost(Duration.ofSeconds(15)).until(() -> status(id).equals("READY"));
         assertThat(cookedBy(id)).isEqualTo("cook-test");
         await().atMost(Duration.ofSeconds(5)).until(() -> commands.xpending("orders", "kitchen").getCount() == 0);
+    }
+
+    @Test
+    void cookWithoutRedisIsNotReadyButAlive() throws Exception {
+        await().atMost(Duration.ofSeconds(15)).until(() -> probe("readiness") == 200);
+        var docker = redis.getDockerClient();
+        docker.pauseContainerCmd(redis.getContainerId()).exec();
+        try {
+            await().atMost(Duration.ofSeconds(15)).until(() -> probe("readiness") == 503);
+            assertThat(probe("liveness")).isEqualTo(200);
+        } finally {
+            docker.unpauseContainerCmd(redis.getContainerId()).exec();
+        }
+        await().atMost(Duration.ofSeconds(20)).until(() -> probe("readiness") == 200);
+    }
+
+    @Test
+    void deadCookThreadIsNotAlive() throws Exception {
+        mvc.perform(get("/actuator/health/liveness"))
+                .andExpect(jsonPath("$.components.cook.status").value("UP"))
+                .andExpect(jsonPath("$.components.livenessState.status").value("UP"));
+
+        // A second cook with its own stream, whose first order kills the thread
+        var props = new KitchenProperties(redis.getHost(), redis.getMappedPort(6379), "doomed", "kitchen",
+                "doomed-cook", Duration.ofMillis(1), Duration.ofSeconds(30));
+        var doomed = new Cook(props, new OrderBook(jdbc) {
+            @Override
+            Start startCooking(UUID id, String cook, boolean takeOver) {
+                throw new Error("test");
+            }
+        }, new SimpleMeterRegistry());
+        var health = new KitchenHealth().cookHealthIndicator(doomed);
+        // Surefire and Awaitility would fail the test on an uncaught Error in any thread
+        var surefire = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {});
+        doomed.start();
+        try {
+            assertThat(health.health().getStatus().getCode()).isEqualTo("UP");
+            commands.xadd("doomed", Map.of("orderId", UUID.randomUUID().toString()));
+            await().dontCatchUncaughtExceptions().atMost(Duration.ofSeconds(10))
+                    .until(() -> health.health().getStatus().getCode().equals("DOWN"));
+        } finally {
+            doomed.stop();
+            Thread.setDefaultUncaughtExceptionHandler(surefire);
+        }
+    }
+
+    private int probe(String group) throws Exception {
+        return mvc.perform(get("/actuator/health/" + group)).andReturn().getResponse().getStatus();
     }
 
     private String readyAt(UUID id) {
